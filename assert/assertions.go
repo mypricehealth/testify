@@ -489,14 +489,16 @@ func Equal(t TestingT, expected, actual interface{}, msgAndArgs ...interface{}) 
 	return true
 }
 
+var reflectValue = reflect.TypeOf(reflect.Value{})
+
 func cmpOptions() []cmp.Option {
 	exporter := cmp.Exporter(func(t reflect.Type) bool {
 		return true
 	})
 
-	alwaysEqual := cmp.Comparer(func(_, _ interface{}) bool { return true })
+	compareTrue := cmp.Comparer(func(_, _ interface{}) bool { return true })
 
-	compareArray := cmp.FilterValues(func(a, b interface{}) bool {
+	compareSpecial := cmp.FilterValues(func(a, b interface{}) bool {
 		v1 := reflect.ValueOf(a)
 		v2 := reflect.ValueOf(b)
 
@@ -534,11 +536,25 @@ func cmpOptions() []cmp.Option {
 		}
 
 		return false
-	}, alwaysEqual)
+	}, compareTrue)
+
+	transformReflectValue := cmp.Transformer("reflectValueToInterface", func(v reflect.Value) any {
+		if !v.IsValid()  {
+			return v
+		}
+
+		// In the future if it's necessary there are some unsafe methods to read unexported struct fields.
+		if !v.CanInterface() {
+			return v
+		}
+
+		return v.Interface()
+	})
 
 	return []cmp.Option{
 		exporter,
-		compareArray,
+		compareSpecial,
+		transformReflectValue,
 	}
 }
 
